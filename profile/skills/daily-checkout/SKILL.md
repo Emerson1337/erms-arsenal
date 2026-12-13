@@ -24,7 +24,7 @@ Each project entry provides:
 
 | Field | Meaning |
 | --- | --- |
-| `repos[]` | `{ name, path }` — local clone paths, so `gh`/`git` run in the right cwd |
+| `repos[]` | `{ name, path }` — local clone paths, so `gh`/`git` run in the right cwd. May be empty (see below) |
 | `github.org` | for building PR and commit URLs |
 | `tracker` | `{ type, prefix, urlTemplate, space }` — how tickets are identified and linked |
 | `chat` | `{ type, channelId, channel }` — where the messages go |
@@ -37,7 +37,7 @@ Each project entry provides:
 Ask for, in this order, then write the entry to `~/.claude/arsenal/projects.json` and continue on the same turn:
 
 1. **Project name** — the keyword typed after `sleep`.
-2. **Repos** — each repo's name and local clone path. Verify each path exists and is a git repo (`git -C <path> rev-parse --show-toplevel`).
+2. **Repos** — each repo's name and local clone path. Verify each path exists and is a git repo (`git -C <path> rev-parse --show-toplevel`). A project can have none — work built in a hosted editor or a low-code tool leaves no PRs. Record an empty list; steps 2–4 are then skipped and the blocks come from the session's work, as `[No ticket]` blocks with no link line unless a tracker is set.
 3. **GitHub org/owner** — infer it from a repo's remote (`git -C <path> remote get-url origin`) and confirm rather than asking cold.
 4. **Chat destination** — which channel or DM the update goes to, and its ID. Explain that an ID is more reliable than a name.
 5. **Tracker** — type, ticket prefix, and ticket URL template. Offer what the commit log shows: `git -C <path> log --pretty=%s -200 | grep -oE '^\[?[A-Z][A-Z0-9]+-[0-9]+' | sort | uniq -c | sort -rn | head`. If the project has no tracker, say so — untracked work is reported as `[No ticket]` blocks.
@@ -107,7 +107,7 @@ gh api repos/<org>/<repo>/pulls/<n>/reviews \
 
 A review whose `submitted_at` falls on today **in local time** counts as today's work.
 
-Exclude the user's own PRs (already counted as authored work) and anything a prior day's snapshot already reported. Collapse the rest into one `[No ticket] - PR reviews (N PRs across <repos>)` block, grouped by product area, one compact line per PR as a `<pr-url|#<n>>` link, marking still-open ones "(open)" and prefixing cross-repo ones with the repo name. Add a matching line to the second message so review time gets logged.
+Exclude the user's own PRs (already counted as authored work) and anything a prior day's snapshot already reported. Collapse the rest into one `[No ticket] - PR reviews (N PRs)` block with one bullet per product area: `Approved <author>'s <pr-url|repo#n> (<3–5 word what>)`. Several PRs by the same author can share a bullet; mark still-open ones "(open)". Add a matching line to the second message so review time gets logged.
 
 ### 5. Filter
 
@@ -139,15 +139,15 @@ Send the daily update first, the tickets list second, through the project's chat
 **Ticket: <ticket-link|[<KEY>]> - <title>** :white_check_mark:
 
 - <bullet>
-- <bullet>
+- <bullet>. Merged.
 
-PR: <pr-url>
+PR: <pr-url|repo#n>
 
 **Ticket: [No ticket] - <title>** :white_check_mark:
 
-- <bullet>
+- <bullet>. Waiting on review.
 
-PR: <pr-url>
+PR: <pr-url|repo#n>
 
 _Meeting:_ <one-liner>
 ```
@@ -169,23 +169,34 @@ Second message:
   - Brackets go **inside** the link label (`<url|[KEY]>`), never wrapped around the link syntax — brackets adjacent to link syntax break the bold span.
   - Separate link from title with ` - `, not a colon.
   - Untracked work: `**Ticket: [No ticket] - <title>** :white_check_mark:`.
-- **Bullets** — plain `-`, one per line, 2–4 per ticket. Backticks for code, paths, types, env vars. **A blank line before the first bullet and after the last** — see `rules/message-formatting.md`; this is the single most common rendering failure.
-- **Link line** — `PR: <url>` (or `PRs: <url>, <url>`, or `Commit: <url>`), preceded by a blank line so it isn't glued to the last bullet.
+- **Bullets** — plain `-`, one per line, 1–3 per ticket, each one short sentence. Backticks for code, paths, types, env vars. **A blank line before the first bullet and after the last** — see `rules/message-formatting.md`; this is the single most common rendering failure.
+- **Link line** — `PR: <url|repo#n>` (or `PRs: <url|repo#n>, <url|repo#n>`, or `Commit: <url>`), preceded by a blank line so it isn't glued to the last bullet. Where the chat provider supports labelled links, always use a short label like `repo#n`, never the bare URL.
 - **Meetings / non-PR work** — after all ticket blocks, `_Meeting:_ <one-liner>` lines, each on its own line, each preceded by a blank line.
 - **No footer.** The message ends with the last block. No "sent using", no attribution, no signature. The user is the author.
 - **Second message** — one bullet per *ticket*, not per PR. Titles stripped of `feat:`/`fix:` prefixes.
 
-### Bullet content
+### Short structure
 
-Written for a PM or teammate scanning the update, not a code reviewer.
+Written for a PM or teammate scanning the update, not a code reviewer. Short and skimmable beats complete.
 
-- **First bullet states the goal** — what the ticket needed and why the work exists, in plain language. For verification work, lead with the acceptance criterion under test. For features and fixes, lead with the user-facing need or the problem.
-- **Middle bullets say what was done**, at the outcome level: behaviour changes, not implementation mechanics. Skip lock hints, internal function names, CSS selectors, and module paths unless the detail *is* the story. One env var or table name a teammate would actually use is fine; a list of query hints is not.
-- **Last bullet gives the result** — measured numbers, what passes, what merged, what's deferred. Concrete numbers beat adjectives.
-- Prefer fewer, plainer bullets. Collapse a multi-commit PR to goal + outcome rather than one bullet per commit.
+- **4–5 blocks on a normal day.** One block per piece of work. When the same PR also fixed bugs, add a `Fix: <area>` block right after the feature, grouped by what the user saw. Fold small clean-ups into the feature block as one bullet instead of giving them their own block.
+- **1–3 bullets per block, each one short sentence**, saying what changed for the user in plain words. No "Goal:" lead-in, no root cause, no test counts, no screenshot or environment details — unless that *is* the story.
+- **Status is a word or two at the end of the last bullet** — "Merged.", "Waiting on review.", "Open." A block whose only news is a merge can be the single bullet "Merged."
+- **Reviews** — one block, one bullet per area (see step 4).
 - No test plans, no screenshot sections, no PR-template boilerplate.
-- For QA returns and reworks, lead with the failure cause so the reader understands why the rework exists.
-- `[No ticket]` entries still get substantive bullets — these are usually incident triage, code review, tooling, credentials work, or research.
+- For QA returns and reworks, the first bullet names the failure in one short sentence ("QA returned #<n>: TC3 failed.") so the reader knows why the rework exists.
+- `[No ticket]` entries get the same short bullets — these are usually incident triage, code review, tooling, credentials work, or research.
+
+Example block:
+
+```
+**Ticket: [No ticket] - Fix: Spec builder** :white_check_mark:
+
+- A question typed back is no longer saved as an answer.
+- Decided questions aren't asked again, and there's a new Start over button. Merged.
+
+PR: <pr-url|app#389>
+```
 
 ## Rules
 
