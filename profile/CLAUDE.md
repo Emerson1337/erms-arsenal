@@ -62,6 +62,34 @@ it — do not ship the violation and do not ask forgiveness in a comment.
 - **Never write comments.** Produce zero comments in any code you write, and strip the ones you were about to write. Rename, then extract. The only exception is a *why* the code genuinely cannot express — one line, and only where its absence would mislead the next reader. Never narrate what the code already says, never leave a comment to justify a decision, and never add JSDoc unless the API is consumed outside the repo. Existing comments on lines you are not touching stay as they are.
 - **Object calisthenics at medium effort** — guard clauses over `else`, one level of indentation, no abbreviations, small units, no reaching through objects.
 
+## Backend Authorization (MANDATORY — IDOR and permissions)
+
+Every backend function, route, handler, job or tool that reads or changes data must check that **this
+caller** may do **this action** on **this record**. Signed in is not the same as allowed. Load the
+`owasp-security-check` skill when building or reviewing one.
+
+- **An id from the client is a request, not a permission.** Ids in the path, query, body, headers or a
+  cookie can be swapped for someone else's. Scope the lookup to the caller (`WHERE id = $1 AND
+  owner_id = $2`, or the tenant/org/project they belong to), or load the record and check ownership
+  before returning or changing it. Never fetch by id alone and trust it.
+- **Check the permission for the action, not just the login.** Read, edit, delete and admin actions
+  each get their own role or membership check, on the server, at the point of access. Hiding a button
+  in the UI is not a check.
+- **Deny by default.** No rule that grants access means no access. A new route starts closed.
+- **Same answer for "doesn't exist" and "not yours"** (a 404), so ids can't be probed to learn what
+  exists.
+- **Nested records are checked at every level.** The parent belongs to the caller, and the child
+  belongs to that parent (`/projects/:projectId/files/:fileId` checks both).
+- **Lists, searches, exports and bulk actions are filtered to the caller's scope**, and every id in a
+  batch is checked, not just the first.
+- **No mass assignment.** Parse the body with an allow-list (Zod); never let it set `owner_id`,
+  `tenant_id`, `role`, `is_admin` or similar fields the caller doesn't own.
+- **Unguessable ids (UUIDs) are not a permission check.** Check anyway.
+- **Test it.** Each new or changed endpoint gets a test where a second user tries the first user's
+  record and is refused.
+- If who is allowed to do what is unclear, stop and ask before writing the handler. When reviewing,
+  flag any missing ownership or permission check as a bug.
+
 ## Test Plans
 
 - Any requested test plan — standalone or the `## Test plan` section of a PR body — uses the `test-plan` skill's format: numbered scenarios, each with `path:`, a `->` chained `action:`, and its own Before / After (expected) table.
